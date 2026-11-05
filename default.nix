@@ -55,21 +55,25 @@ let
     freetype
     libnotify # fortitray needs libnotify.so.4 — without it the tray crashes and SAML never pops up
     libayatana-appindicator
-    xorg.libX11
-    xorg.libxcb
-    xorg.libX11.dev
-    xorg.libXcomposite
-    xorg.libXcursor
-    xorg.libXdamage
-    xorg.libXext
-    xorg.libXfixes
-    xorg.libXi
-    xorg.libXrandr
-    xorg.libXrender
-    xorg.libXScrnSaver
-    xorg.libXtst
-    xorg.libxshmfence
-  ];
+    libx11
+    libxcb
+    libxcomposite
+    libxcursor
+    libxdamage
+    libxext
+    libxfixes
+    libxi
+    libxrandr
+    libxrender
+    libxscrnsaver
+    libxtst
+    libxshmfence
+  ]
+  # Newer nixpkgs split libgbm and the GLVND loader libraries out of mesa.
+  # Keep these lookups conditional so the module still evaluates on older
+  # nixpkgs (e.g. 24.05, where mesa still provides them).
+  ++ lib.optionals (pkgs ? libgbm) [ pkgs.libgbm ]
+  ++ lib.optionals (pkgs ? libglvnd) [ pkgs.libglvnd ];
 
   # gnome-keyring package moved out of the `gnome` scope in newer nixpkgs.
   gnomeKeyringPkg = pkgs.gnome-keyring or pkgs.gnome.gnome-keyring;
