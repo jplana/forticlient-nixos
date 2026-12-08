@@ -212,7 +212,7 @@ in
       "C /opt/forticlient 0755 root root - ${cfg.package}/opt/forticlient"
       "d /etc/forticlient 0755 root root - -"
       "d /var/lib/forticlient 0755 root root - -"
-      "d /var/run/forticlient 0755 root root - -"
+      "d /run/forticlient 0755 root root - -"
       # Seed the config/registration DB from the package's init copy (idempotent).
       "C /var/lib/forticlient/config.db 0600 root root - ${cfg.package}/opt/forticlient/.config.db.init"
       # fortitray hardcodes /usr/bin/xdg-open (absent on NixOS) to fire the SAML
@@ -254,7 +254,7 @@ in
       serviceConfig = {
         Type = "simple";
         ExecStart = "/opt/forticlient/fctsched";
-        ExecReload = "/bin/kill -HUP $MAINPID";
+        ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
         Restart = "always";
         RestartSec = 5;
         KillMode = "mixed";
