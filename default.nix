@@ -55,21 +55,39 @@ let
     freetype
     libnotify # fortitray needs libnotify.so.4 — without it the tray crashes and SAML never pops up
     libayatana-appindicator
-    xorg.libX11
-    xorg.libxcb
-    xorg.libX11.dev
-    xorg.libXcomposite
-    xorg.libXcursor
-    xorg.libXdamage
-    xorg.libXext
-    xorg.libXfixes
-    xorg.libXi
-    xorg.libXrandr
-    xorg.libXrender
-    xorg.libXScrnSaver
-    xorg.libXtst
-    xorg.libxshmfence
-  ];
+  ]
+  # The X11 libraries moved from the `xorg` set to top level (xorg.libX11 ->
+  # libx11; the old names now warn). Take the new name where it exists and
+  # fall back to the old one, so older nixpkgs (e.g. 24.05) still evaluate.
+  ++ map ({ new, old }: pkgs.${new} or pkgs.xorg.${old}) [
+    { new = "libx11"; old = "libX11"; }
+    { new = "libxcb"; old = "libxcb"; }
+    { new = "libxcomposite"; old = "libXcomposite"; }
+    { new = "libxcursor"; old = "libXcursor"; }
+    { new = "libxdamage"; old = "libXdamage"; }
+    { new = "libxext"; old = "libXext"; }
+    { new = "libxfixes"; old = "libXfixes"; }
+    { new = "libxi"; old = "libXi"; }
+    { new = "libxrandr"; old = "libXrandr"; }
+    { new = "libxrender"; old = "libXrender"; }
+    { new = "libxscrnsaver"; old = "libXScrnSaver"; }
+    { new = "libxtst"; old = "libXtst"; }
+    { new = "libxshmfence"; old = "libxshmfence"; }
+  ]
+  # Newer nixpkgs split libgbm and the GLVND loader libraries out of mesa.
+  # Keep these lookups conditional so the module still evaluates on older
+  # nixpkgs (e.g. 24.05, where mesa still provides them).
+  ++ lib.optionals (pkgs ? libgbm) [ pkgs.libgbm ]
+  ++ lib.optionals (pkgs ? libglvnd) [ pkgs.libglvnd ];
+
+  # The GUI registers FortiClient's ZTNA token (libcertd.so) in the user's NSS
+  # database with /usr/bin/modutil. modutil is a Nix binary, so it doesn't look
+  # in nix-ld's library directory, and the unpatched libcertd.so needs
+  # libstdc++ and friends from there: give it that directory.
+  fctModutil = pkgs.writeShellScript "modutil" ''
+    export LD_LIBRARY_PATH=${nixLdLib}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    exec ${pkgs.nss.tools}/bin/modutil "$@"
+  '';
 
   # gnome-keyring package moved out of the `gnome` scope in newer nixpkgs.
   gnomeKeyringPkg = pkgs.gnome-keyring or pkgs.gnome.gnome-keyring;
@@ -194,13 +212,24 @@ in
       "C /opt/forticlient 0755 root root - ${cfg.package}/opt/forticlient"
       "d /etc/forticlient 0755 root root - -"
       "d /var/lib/forticlient 0755 root root - -"
-      "d /var/run/forticlient 0755 root root - -"
+      "d /run/forticlient 0755 root root - -"
       # Seed the config/registration DB from the package's init copy (idempotent).
       "C /var/lib/forticlient/config.db 0600 root root - ${cfg.package}/opt/forticlient/.config.db.init"
       # fortitray hardcodes /usr/bin/xdg-open (absent on NixOS) to fire the SAML
       # deep-link. NOTE: this writes a global FHS path; on a stock NixOS nothing
       # else owns /usr/bin/xdg-open, but it's a system-wide side-effect.
       "L+ /usr/bin/xdg-open - - - - /run/current-system/sw/bin/xdg-open"
+      # More absolute paths FortiClient execs (grep -a -o "/usr/bin/[A-Za-z0-9_.-]*"
+      # over gui/resources/app.asar and the daemons). At every start the GUI
+      # sets up ~/.pki/nssdb with /usr/bin/certutil and loads the ZTNA token into
+      # it with /usr/bin/modutil; without certutil its catch block references an
+      # undefined `err`, and the GUI dies with "A JavaScript error occurred in
+      # the main process". fortitray runs killall; the GUI runs pkexec and unzip.
+      "L+ /usr/bin/certutil - - - - ${pkgs.nss.tools}/bin/certutil"
+      "L+ /usr/bin/modutil - - - - ${fctModutil}"
+      "L+ /usr/bin/killall - - - - ${pkgs.psmisc}/bin/killall"
+      "L+ /usr/bin/pkexec - - - - /run/wrappers/bin/pkexec"
+      "L+ /usr/bin/unzip - - - - ${pkgs.unzip}/bin/unzip"
     ];
 
     # Route FortiClient's URL schemes to our handler (system-wide default).
@@ -225,7 +254,7 @@ in
       serviceConfig = {
         Type = "simple";
         ExecStart = "/opt/forticlient/fctsched";
-        ExecReload = "/bin/kill -HUP $MAINPID";
+        ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
         Restart = "always";
         RestartSec = 5;
         KillMode = "mixed";
