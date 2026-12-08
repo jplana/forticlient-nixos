@@ -55,19 +55,24 @@ let
     freetype
     libnotify # fortitray needs libnotify.so.4 — without it the tray crashes and SAML never pops up
     libayatana-appindicator
-    libx11
-    libxcb
-    libxcomposite
-    libxcursor
-    libxdamage
-    libxext
-    libxfixes
-    libxi
-    libxrandr
-    libxrender
-    libxscrnsaver
-    libxtst
-    libxshmfence
+  ]
+  # The X11 libraries moved from the `xorg` set to top level (xorg.libX11 ->
+  # libx11; the old names now warn). Take the new name where it exists and
+  # fall back to the old one, so older nixpkgs (e.g. 24.05) still evaluate.
+  ++ map ({ new, old }: pkgs.${new} or pkgs.xorg.${old}) [
+    { new = "libx11"; old = "libX11"; }
+    { new = "libxcb"; old = "libxcb"; }
+    { new = "libxcomposite"; old = "libXcomposite"; }
+    { new = "libxcursor"; old = "libXcursor"; }
+    { new = "libxdamage"; old = "libXdamage"; }
+    { new = "libxext"; old = "libXext"; }
+    { new = "libxfixes"; old = "libXfixes"; }
+    { new = "libxi"; old = "libXi"; }
+    { new = "libxrandr"; old = "libXrandr"; }
+    { new = "libxrender"; old = "libXrender"; }
+    { new = "libxscrnsaver"; old = "libXScrnSaver"; }
+    { new = "libxtst"; old = "libXtst"; }
+    { new = "libxshmfence"; old = "libxshmfence"; }
   ]
   # Newer nixpkgs split libgbm and the GLVND loader libraries out of mesa.
   # Keep these lookups conditional so the module still evaluates on older
