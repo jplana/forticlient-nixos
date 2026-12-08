@@ -176,6 +176,14 @@ This is the interesting part — the non-obvious things needed to make it work.
 
   Without both, the connection just sits at *Connecting* with no window — the
   symptom that stumped earlier attempts.
+- **More hardcoded `/usr/bin` tools.** At every start the GUI sets up the user's
+  NSS database (`~/.pki/nssdb`) with `/usr/bin/certutil` and registers the ZTNA
+  token (`libcertd.so`) in it with `/usr/bin/modutil`. Without `certutil` its
+  error handler throws (`ReferenceError: err is not defined`) and the GUI dies
+  with *"A JavaScript error occurred in the main process"*. We link both from
+  `nss.tools` (`modutil` through a wrapper that adds nix-ld's library directory,
+  which the unpatched `libcertd.so` needs), plus `killall`, `pkexec` and `unzip`,
+  which the tray and GUI also call by absolute path.
 - **gnome-keyring.** FortiClient execs `gnome-keyring-daemon` for its keystore.
   On a KDE/kwallet system that's missing; we enable gnome-keyring + PAM unlock.
   It's optional — the VPN works without it (you just can't save credentials), and
@@ -207,6 +215,10 @@ This is the interesting part — the non-obvious things needed to make it work.
   `xdg-mime query default x-scheme-handler/fabricagent` returns
   `forticlient-url-handler.desktop`. Make sure the tray is running
   (`pgrep -x fortitray`) — log out/in if `trayAutostart` was just enabled.
+- **GUI doesn't open:** run `forticlient-gui` from a terminal and read the output.
+  `error while loading shared libraries: X` means nix-ld lacks a library; add it
+  with `services.forticlient.extraLibraries`. `name=FortiClient ZTNA` in
+  `~/.pki/nssdb/pkcs11.txt` shows the ZTNA token was registered.
 - **Daemon logs:** `journalctl -u forticlient` and `/var/log/forticlient/*.log`
   (the IPsec negotiation is in `ipsecvpn.log`).
 - **`nixos-rebuild switch` hangs:** an old service instance grabbed the pty;

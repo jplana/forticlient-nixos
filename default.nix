@@ -80,6 +80,15 @@ let
   ++ lib.optionals (pkgs ? libgbm) [ pkgs.libgbm ]
   ++ lib.optionals (pkgs ? libglvnd) [ pkgs.libglvnd ];
 
+  # The GUI registers FortiClient's ZTNA token (libcertd.so) in the user's NSS
+  # database with /usr/bin/modutil. modutil is a Nix binary, so it doesn't look
+  # in nix-ld's library directory, and the unpatched libcertd.so needs
+  # libstdc++ and friends from there: give it that directory.
+  fctModutil = pkgs.writeShellScript "modutil" ''
+    export LD_LIBRARY_PATH=${nixLdLib}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    exec ${pkgs.nss.tools}/bin/modutil "$@"
+  '';
+
   # gnome-keyring package moved out of the `gnome` scope in newer nixpkgs.
   gnomeKeyringPkg = pkgs.gnome-keyring or pkgs.gnome.gnome-keyring;
 
@@ -210,6 +219,17 @@ in
       # deep-link. NOTE: this writes a global FHS path; on a stock NixOS nothing
       # else owns /usr/bin/xdg-open, but it's a system-wide side-effect.
       "L+ /usr/bin/xdg-open - - - - /run/current-system/sw/bin/xdg-open"
+      # More absolute paths FortiClient execs (grep -a -o "/usr/bin/[A-Za-z0-9_.-]*"
+      # over gui/resources/app.asar and the daemons). At every start the GUI
+      # sets up ~/.pki/nssdb with /usr/bin/certutil and loads the ZTNA token into
+      # it with /usr/bin/modutil; without certutil its catch block references an
+      # undefined `err`, and the GUI dies with "A JavaScript error occurred in
+      # the main process". fortitray runs killall; the GUI runs pkexec and unzip.
+      "L+ /usr/bin/certutil - - - - ${pkgs.nss.tools}/bin/certutil"
+      "L+ /usr/bin/modutil - - - - ${fctModutil}"
+      "L+ /usr/bin/killall - - - - ${pkgs.psmisc}/bin/killall"
+      "L+ /usr/bin/pkexec - - - - /run/wrappers/bin/pkexec"
+      "L+ /usr/bin/unzip - - - - ${pkgs.unzip}/bin/unzip"
     ];
 
     # Route FortiClient's URL schemes to our handler (system-wide default).
